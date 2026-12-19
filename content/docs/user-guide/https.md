@@ -143,8 +143,7 @@ winch exec web --inventory staging -- "curl -s -o /dev/null -w '%{http_code} %{r
 ```
 
 ```output
-staging1.example.com
-  301 https://localhost/
+301 https://localhost/
 ```
 
 When staging works, apply production.

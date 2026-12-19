@@ -47,7 +47,6 @@ winch plan
 ```
 
 ```output
-web1.example.com: sending the helper (amd64)
 web1.example.com
   hello
     ~ Write the message of the day: file /etc/motd

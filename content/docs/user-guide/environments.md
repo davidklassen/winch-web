@@ -114,7 +114,6 @@ winch plan --inventory staging
 ```
 
 ```output
-staging1.example.com: sending the helper (amd64)
 staging1.example.com
   example
     + Install nginx and nftables: pkg nginx, nftables
@@ -162,10 +161,9 @@ winch exec staging1.example.com --inventory staging -- curl -s http://localhost/
 ```
 
 ```output
-staging1.example.com
-  <!doctype html>
-  <title>staging.example.com</title>
-  <p>Welcome to staging.example.com.</p>
+<!doctype html>
+<title>staging.example.com</title>
+<p>Welcome to staging.example.com.</p>
 ```
 
 Next: [Groups and pipelines](../groups-and-pipelines/).

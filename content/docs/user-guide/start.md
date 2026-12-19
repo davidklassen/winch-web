@@ -46,8 +46,7 @@ winch exec web1.example.com -- uptime
 
 ```output
 web1.example.com: sending the helper (amd64)
-web1.example.com
-   11:35:55 up 2 min,  1 user,  load average: 0.00, 0.00, 0.00
+ 11:35:55 up 2 min,  1 user,  load average: 0.00, 0.00, 0.00
 ```
 
 You see the output of `uptime` from the server.

@@ -129,10 +129,9 @@ winch exec web1.example.com -- curl -s http://localhost/
 ```
 
 ```output
-web1.example.com
-  <!doctype html>
-  <title>example.com</title>
-  <p>Hello from winch.</p>
+<!doctype html>
+<title>example.com</title>
+<p>Hello from winch.</p>
 ```
 
 Run `winch plan` again:

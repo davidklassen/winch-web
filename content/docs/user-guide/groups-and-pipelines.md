@@ -120,7 +120,6 @@ winch plan site --inventory production
 ```
 
 ```output
-db1.example.com: sending the helper (amd64)
 db1.example.com
   base
     + Install nftables: pkg nftables
