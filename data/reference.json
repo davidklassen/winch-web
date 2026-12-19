@@ -50,7 +50,7 @@
             },
             {
               "type": "code",
-              "text": "winch.yaml               the project file\ninventories/\n  production.yaml        an inventory: hosts and groups\n  test.yaml\npipelines/\n  site.yaml              a pipeline: stages and steps\nrecipes/\n  nginx/\n    recipe.yaml          a recipe: variables, steps, and handlers\n    templates/site.tmpl  the templates of the recipe\n    files/tls.conf       the files of the recipe\n"
+              "text": "winch.yaml               the project file\ninventories/\n  production.yaml        an inventory: hosts and groups\n  test.yaml\npipelines/\n  site.yaml              a pipeline: stages and steps\nrecipes/\n  nginx/\n    recipe.yaml          a recipe: variables, steps, and handlers\n    templates/site.tmpl  a template that a step names\n    files/tls.conf       a file that a step names\n"
             },
             {
               "type": "paragraph",
@@ -155,7 +155,7 @@
               "default": "",
               "required": false,
               "line": "recipes kept in winch.yaml",
-              "text": "Recipes kept in winch.yaml, by name. The value of each is the content of a recipe file, as in recipes/<name>/recipe.yaml. Such a recipe has no templates/ or files/ directory. Its steps cannot use template, source, or the key of repo.",
+              "text": "Recipes kept in winch.yaml, by name. The value of each is the content of a recipe file, as in recipes/<name>/recipe.yaml. A template, source, or key path of its steps starts at the directory of winch.yaml.",
               "keys": []
             },
             {
@@ -423,7 +423,7 @@
             },
             {
               "type": "paragraph",
-              "text": "A step in a stage can use a module directly. It cannot use template, source, or the key of repo: those read the files of a recipe."
+              "text": "A step in a stage can use a module directly."
             },
             {
               "type": "heading",
@@ -639,7 +639,7 @@
             },
             {
               "type": "paragraph",
-              "text": "A recipe is a directory in recipes/ with a recipe.yaml, and optional templates/ and files/ directories. Or it is a key in recipes of winch.yaml, without templates or files. winch loads every recipe for every command, also a recipe that no pipeline uses."
+              "text": "A recipe is a directory in recipes/ with a recipe.yaml, and the templates and files that its steps name. Or it is a key in recipes of winch.yaml. winch loads every recipe for every command, also a recipe that no pipeline uses."
             },
             {
               "type": "heading",
@@ -663,11 +663,27 @@
             },
             {
               "type": "paragraph",
-              "text": "template reads from the templates/ directory of the recipe, and source from files/. Paths can name subdirectories. A template file uses the language of !tpl. Run winch doc templates."
+              "text": "template, source, and the key of repo name a file by its path. The source of a dir step names a directory. A relative path starts at the directory of the file that holds the step: recipes/nginx/ for a step in recipes/nginx/recipe.yaml, and the project directory for a step in winch.yaml. A path can name a file outside the project, such as ../../../app/app.conf. An absolute path works too. winch does not expand ~. templates/ and files/ are ordinary directories."
+            },
+            {
+              "type": "paragraph",
+              "text": "A template file uses the language of !tpl. Run winch doc templates."
+            },
+            {
+              "type": "paragraph",
+              "text": "A name is static when it is a literal, or a computed name with a literal loop that reads only item. winch reads a static file when it loads the project. So winch validate finds a missing file, a template that does not parse, and a variable that a template reads and that has no value."
+            },
+            {
+              "type": "paragraph",
+              "text": "Any other computed name is dynamic, such as !tpl 'templates/{{ host.name }}.tmpl' or !expr vars.repo_key. Its value is known only at plan, for each host. winch reads a dynamic file at plan, when the step names it. winch validate does not check the file. An error in it fails the plan of the host that names it: a missing file, a template that does not parse, a variable without a value, a wrong match() pattern. The warnings about its content also come at plan."
+            },
+            {
+              "type": "paragraph",
+              "text": "A project with a dynamic template name has two weaker checks, because winch cannot know at load what that template reads. The load does not report a variable that is set and that nothing reads. The plan reads the facts of every host of the inventory."
             },
             {
               "type": "example",
-              "text": "# recipes/nginx/recipe.yaml\nrequire:\n  - !expr facts.os.id in [\"debian\", \"ubuntu\"]\nvars:\n  nginx_port: 80\nsteps:\n  - pkg:\n      name: nginx\n  - name: Configure the site\n    file:\n      path: /etc/nginx/sites-enabled/default\n      template: site.tmpl\n      validate: nginx -t\n    notify: reload\n  - service:\n      name: nginx\n      running: true\n      enabled: true\nhandlers:\n  reload:\n    - service:\n        name: nginx\n        reloaded: true\n\n# recipes/nginx/templates/site.tmpl\nserver {\n    listen {{ vars.nginx_port }};\n}\n\n# winch.yaml\nname: acme\nhosts:\n  web1.acme.com: {}\nsteps:\n  - recipe: nginx\n    vars:\n      nginx_port: 8080\n"
+              "text": "# recipes/nginx/recipe.yaml\nrequire:\n  - !expr facts.os.id in [\"debian\", \"ubuntu\"]\nvars:\n  nginx_port: 80\nsteps:\n  - pkg:\n      name: nginx\n  - name: Configure the site\n    file:\n      path: /etc/nginx/sites-enabled/default\n      template: templates/site.tmpl\n      validate: nginx -t\n    notify: reload\n  - service:\n      name: nginx\n      running: true\n      enabled: true\nhandlers:\n  reload:\n    - service:\n        name: nginx\n        reloaded: true\n\n# recipes/nginx/templates/site.tmpl\nserver {\n    listen {{ vars.nginx_port }};\n}\n\n# winch.yaml\nname: acme\nhosts:\n  web1.acme.com: {}\nsteps:\n  - recipe: nginx\n    vars:\n      nginx_port: 8080\n"
             }
           ],
           "keys": [
@@ -889,6 +905,18 @@
             },
             {
               "type": "heading",
+              "text": "A command in a handler"
+            },
+            {
+              "type": "paragraph",
+              "text": "A cmd step without creates or unless checks as unknown in every plan. Put a command such as docker compose up in a handler. It then runs only after a step that notifies it changes something."
+            },
+            {
+              "type": "code",
+              "text": "# recipes/blog/recipe.yaml\nsteps:\n  - file:\n      path: /srv/blog/compose.yaml\n      content: |\n        services:\n          blog:\n            image: ghcr.io/example/blog:1.4.2\n            ports: [\"127.0.0.1:8080:8080\"]\n    notify: up\nhandlers:\n  up:\n    - cmd:\n        command: docker compose up --detach\n        dir: /srv/blog\n\n# After the first apply, the plan is empty until compose.yaml changes.\n"
+            },
+            {
+              "type": "heading",
               "text": "When a handler runs"
             },
             {
@@ -963,6 +991,18 @@
             {
               "type": "paragraph",
               "text": "A default is declared once: in vars of winch.yaml, or in vars of the recipe that owns it. A recipe's own defaults start with the recipe name and _. A default can be a !secret, a template, or an expression. It sees vars, facts, host, hosts, and match(). A cycle between defaults is an error. A default that reads vars.x of another host depends on x, so a cycle through other hosts is an error too."
+            },
+            {
+              "type": "heading",
+              "text": "Values from a file"
+            },
+            {
+              "type": "paragraph",
+              "text": "The !include tag reads the value of a variable from a file: app_manifest: !include ../app/manifest.json. The path starts at the directory of the file that holds the tag. An absolute path works too. A file that ends in .json, .yaml, or .yml gives data: a map, a list, or one value. Any other file gives its text as one string, with the line end of its last line; trim() removes it. The file holds no tags."
+            },
+            {
+              "type": "paragraph",
+              "text": "!include works in a default and in the vars of an inventory, at any depth of a list or a map. Anywhere else, and in --set, it is an error. winch reads the file at load. An edit of the file changes the plan hash. Every YAML file in inventories/ is an inventory, and every YAML file in pipelines/ is a pipeline. Put a YAML data file in another directory, such as inventories/data/."
             },
             {
               "type": "heading",
@@ -1070,7 +1110,7 @@
             },
             {
               "type": "paragraph",
-              "text": "winch evaluates templates on the machine that runs winch, during the plan. They cannot read the result of a step. winch checks each one when it loads the project: an unknown name, a syntax error, or a block that is not closed is an error with the line and column. An error while winch evaluates one for a host fails that host. The other hosts go on."
+              "text": "winch evaluates templates on the machine that runs winch, during the plan. They cannot read the result of a step. winch checks each one when it loads the project: an unknown name, a syntax error, or a block that is not closed is an error with the line and column. winch checks a template file with a dynamic name at plan: run winch doc recipe. An error while winch evaluates one for a host fails that host. The other hosts go on."
             },
             {
               "type": "example",
@@ -1438,6 +1478,11 @@
               "text": "len(x): the length of a string, a list, or a map."
             },
             {
+              "name": "log2",
+              "line": "log2(n): the base-2 logarithm of n.",
+              "text": "log2(n): the base-2 logarithm of n."
+            },
+            {
               "name": "lower",
               "line": "lower(s): s in lower case.",
               "text": "lower(s): s in lower case."
@@ -1466,6 +1511,11 @@
               "name": "median",
               "line": "median(list): the median of the numbers.",
               "text": "median(list): the median of the numbers."
+            },
+            {
+              "name": "merge",
+              "line": "merge(m1, m2, ...): one map with the keys of all maps.",
+              "text": "merge(m1, m2, ...): one map with the keys of all maps. A key of a later map replaces the same key of an earlier one."
             },
             {
               "name": "min",
@@ -1899,6 +1949,26 @@
             },
             {
               "type": "heading",
+              "text": "Classic and post-quantum keys"
+            },
+            {
+              "type": "paragraph",
+              "text": "winch secret init makes a classic age key. A classic public key has 62 characters, and each recipient adds about 130 characters to every secret."
+            },
+            {
+              "type": "paragraph",
+              "text": "A classic key does not protect a secret from a quantum computer. Someone who keeps a copy of the ciphertext can decrypt it when such a computer exists. The secrets of a project are passwords and tokens that you can change, so the short keys are the default."
+            },
+            {
+              "type": "paragraph",
+              "text": "To use post-quantum keys, each member makes a key with age-keygen -pq and puts it at the path of the age key. age-keygen has -pq from version 1.3. Then winch secret init adds the public key to recipients. A post-quantum public key has 1959 characters, and each recipient adds about 2100 characters to every secret."
+            },
+            {
+              "type": "paragraph",
+              "text": "A project uses one kind of key. Classic and post-quantum keys together in recipients are a load error. To change the kind, each member makes a new key and keeps the old one. Replace every key in recipients with the new public keys. Then run winch secret rekey with WINCH_AGE_KEY set to an old key."
+            },
+            {
+              "type": "heading",
               "text": "A new member"
             },
             {
@@ -1915,7 +1985,7 @@
             },
             {
               "type": "paragraph",
-              "text": "When apply runs a step whose content reads a secret, winch keeps a record of the file on the host. The record shows (secret) in place of each secret. A removed line that fits a line of the record shows as that line. When the file has a record, or its new content reads a secret, the diff hides every other removed line: (line hidden: may hold a secret). winch did not write such a line, or has no record of the file yet. So it cannot tell if the line holds a secret. A plain line step shows the old line that it changes, unless that line fits a line of the record."
+              "text": "When apply runs a step whose content reads a secret, winch keeps a record of the file on the host. The record shows (secret) in place of each secret. A removed line that fits a line of the record shows as that line. Any other removed line that fits a line of the new content shows as that line. When the file has a record, or its new content reads a secret, the diff hides every removed line that fits neither: (line hidden: may hold a secret). winch did not write such a line, or has no record of the file yet. So it cannot tell if the line holds a secret. A plain line step shows the old line that it changes, unless that line fits a line of the record."
             },
             {
               "type": "heading",
@@ -1933,7 +2003,7 @@
               "type": "list",
               "ordered": false,
               "items": [
-                "winch warns about text in project files that looks like a private key or a token, and is not a !secret.",
+                "winch warns about text that looks like a private key or a token, and is not a !secret. It looks in the YAML files of the project and in the files that steps name. For a file with a dynamic name, the warning comes at plan.",
                 "winch warns about a file step whose content reads a secret and whose mode is missing or lets others read it. Inside a range, only the fields of the element that the body reads count, such as .name.",
                 "A !secret in a certbot hook is an error: certbot stores its hooks in a file that other users can read. A hook that reads a secret through match() fails the host."
               ]
@@ -2279,7 +2349,7 @@
             },
             {
               "type": "paragraph",
-              "text": "winch keeps the helper in /var/lib/winch/bin/ and sends it when it is missing. The helper exits when the session ends and leaves no process, except a confirm_access timer until it ends."
+              "text": "winch keeps the helper in /var/lib/winch/bin/ and sends it when it is missing. A helper that starts on a host for the first time deletes every other helper there. After an upgrade of winch, the first run therefore removes the old helper. When two winch versions work on one host, the version that was there first sends its helper once more, then both helpers stay. A helper also goes at the first run that comes 7 days after its last use. The helper exits when the session ends and leaves no process, except a confirm_access timer until it ends."
             },
             {
               "type": "paragraph",
@@ -2335,6 +2405,18 @@
               "text": "A cmd with dir runs in that directory, and so does its unless. A cmd with user runs as that user, and so does its unless, with the home of that user as HOME, and its name as USER and LOGNAME. It starts no login session: PAM does not run, so the login umask and limits of the user do not apply."
             },
             {
+              "type": "paragraph",
+              "text": "winch exec joins the words after -- with spaces and runs them through sh -c, as ssh does. Quote a command with ; or && to keep it whole. When its pattern gives one host, the output passes while the command runs, with no host name: stdout to stdout, and stderr to stderr. With several hosts, each host shows one block. When stdin is a pipe or a regular file, the command on each host reads it. For any other stdin, such as a terminal, /dev/null, or a socket, the command reads /dev/null."
+            },
+            {
+              "type": "code",
+              "text": "winch exec web1 -- 'systemctl status nginx; journalctl -n 5'\nwinch exec web1 -- cat /etc/ssl/ca.crt > ca.crt\nwinch exec db1 -- psql < fix.sql\nwinch exec db1 -- pg_dump app | gzip > app.sql.gz\n"
+            },
+            {
+              "type": "paragraph",
+              "text": "Your shell handles <, >, and |, so the files are on the machine that runs winch."
+            },
+            {
               "type": "heading",
               "text": "The time limit"
             },
@@ -2360,6 +2442,10 @@
                 [
                   "bin/",
                   "the helper"
+                ],
+                [
+                  "helpers",
+                  "the helpers that have started on the host"
                 ],
                 [
                   "handlers/<project>",
@@ -2524,7 +2610,7 @@
     {
       "name": "cmd",
       "line": "run a command",
-      "body": "Without creates or unless, the check result is unknown, and apply runs the command each time. A secret in the command does not show in the process list of the host. A program that the command starts with the secret as an argument, such as psql -c, does show it.",
+      "body": "Without creates or unless, the check result is unknown, and apply runs the command each time. A command in a handler runs only after a change. Run winch doc handlers. A secret in the command does not show in the process list of the host. A program that the command starts with the secret as an argument, such as psql -c, does show it.",
       "keys": [
         {
           "name": "command",
@@ -2553,7 +2639,7 @@
           "default": "",
           "required": false,
           "line": "check command as user, in dir; exit 0 skips the step",
-          "text": "Check command; exit 0 skips the step. It runs at the check as user, with the user's home as HOME, in dir, with the timeout of the step. A dir that does not exist yet checks as change. When it fails and writes to stderr, the plan shows its last 3 lines. A step has at most one of creates and unless.",
+          "text": "Check command; exit 0 skips the step. Every other exit status runs the step, also 126 or 127, when sh cannot find or run the check command. It runs at the check as user, with the user's home as HOME, in dir, with the timeout of the step. A dir that does not exist yet checks as change. When it fails and writes to stderr, the plan shows that output, up to its last 64 KiB. A step has at most one of creates and unless.",
           "keys": []
         },
         {
@@ -2650,7 +2736,7 @@
     {
       "name": "dir",
       "line": "manage a directory",
-      "body": "The step creates missing parent directories, owned by root with mode 0755. winch checks owner, group, and mode on every run.",
+      "body": "The step creates missing parent directories, owned by root with mode 0755. winch checks owner, group, and mode on every run.\n\nWith source, the step deploys a directory of the controller. The plan shows each file and each directory as its own step. With purge: true, the step also removes what the source directory does not have.",
       "keys": [
         {
           "name": "path",
@@ -2729,7 +2815,7 @@
           "default": "false",
           "required": false,
           "line": "remove entries that nothing declares",
-          "text": "Remove entries that nothing declares. Purge looks only at the direct entries. It keeps an entry that a package owns, or that a step for the host writes. Each removal is a change.",
+          "text": "Remove entries that nothing declares. Purge looks only at the direct entries. It keeps an entry that a package owns, or that a step for the host writes. With source, purge also removes the entries of each directory below path that the source directory does not have. Each removal is a change.",
           "keys": []
         },
         {
@@ -2740,6 +2826,26 @@
           "required": false,
           "line": "name patterns that purge keeps",
           "text": "Name patterns that purge keeps, such as *.db. They are glob patterns. keep needs purge.",
+          "keys": []
+        },
+        {
+          "name": "source",
+          "path": "dir.source",
+          "type": "string",
+          "default": "",
+          "required": false,
+          "line": "path of a directory to deploy",
+          "text": "Path of a directory, relative to the directory of the file that holds the step, or absolute. Each file in it, at any depth, is a file step at the same place under path, with its diff in the plan. Each directory in it is a dir step. winch follows symbolic links. owner and group apply to each file and directory. A directory gets mode. A file gets 0755 when the source file has an execute bit, and 0644 when not. An empty directory is an error.",
+          "keys": []
+        },
+        {
+          "name": "exclude",
+          "path": "dir.exclude",
+          "type": "list of strings",
+          "default": "",
+          "required": false,
+          "line": "name patterns that source skips",
+          "text": "Name patterns that source skips, such as *.pyc. They are glob patterns. winch skips each file and each directory of the source directory, at any depth, whose name fits one. Purge keeps the names that fit one. exclude needs source.",
           "keys": []
         }
       ],
@@ -2854,8 +2960,8 @@
           "type": "string",
           "default": "",
           "required": false,
-          "line": "file in the recipe's templates/",
-          "text": "File in the recipe's templates/ directory. Its output is the content.",
+          "line": "path of a template file",
+          "text": "Path of a template file, relative to the directory of the file that holds the step, or absolute. Its output is the content.",
           "keys": []
         },
         {
@@ -2864,8 +2970,8 @@
           "type": "string",
           "default": "",
           "required": false,
-          "line": "file in the recipe's files/",
-          "text": "File in the recipe's files/ directory. Its bytes are the content.",
+          "line": "path of a file",
+          "text": "Path of a file, relative to the directory of the file that holds the step, or absolute. Its bytes are the content.",
           "keys": []
         },
         {
@@ -3195,7 +3301,7 @@
     {
       "name": "pkg",
       "line": "install or remove packages",
-      "body": "Before the first install of a run on a host, apply refreshes the package index. After a repo step changed something, the next pkg step refreshes it again.",
+      "body": "The step installs packages from the package sources by name. To install a .deb file, use a cmd step: apt-get install -y <path>, with an unless.\n\nBefore the first install of a run on a host, apply refreshes the package index. After a repo step changed something, the next pkg step refreshes it again.",
       "keys": [
         {
           "name": "name",
@@ -3319,8 +3425,8 @@
           "type": "string",
           "default": "",
           "required": false,
-          "line": "key file in the recipe's files/",
-          "text": "Key file in the recipe's files/ directory: an ASCII-armored OpenPGP public key. Download the vendor's key once and keep it in the project. A step has at most one of key and key_content.",
+          "line": "path of the key file",
+          "text": "Path of the key file, relative to the directory of the file that holds the step, or absolute. The file holds an ASCII-armored OpenPGP public key. Download the vendor's key once and keep it in the project. A step has at most one of key and key_content.",
           "keys": []
         },
         {
@@ -3344,12 +3450,12 @@
           "keys": []
         }
       ],
-      "example": "- repo:\n    name: nginx\n    url: https://nginx.org/packages/debian\n    suite: trixie\n    components: [nginx]\n    key: key.asc\n"
+      "example": "- repo:\n    name: nginx\n    url: https://nginx.org/packages/debian\n    suite: trixie\n    components: [nginx]\n    key: files/key.asc\n"
     },
     {
       "name": "service",
       "line": "control a systemd unit",
-      "body": "With running: false, a missing unit file is ok, with the note <unit> does not exist. A service step with confirm_access: true runs the access check after the step, and rolls back when it fails. Run winch doc step.confirm_access. In a handler, restarted and reloaded check as ok when a service step of the run started the unit after the handler's last notify, no earlier step of the handler changed anything, and the step has no confirm_access.\n\nA unit of type simple, exec, forking, or idle does not report readiness. After its start or restart, apply watches it for 2 seconds. A reload of such a unit without ExecReload is a restart, and gets the watch. The step fails when the unit is not running then, or when systemd restarted it in that time. A unit that crashes after the 2 seconds passes. A reload ends when ExecReload ends: one that only sends a signal is confirmed as sent, and the unit can still end after it. A health gate checks that a service works. Run winch doc pipeline.health.\n\nWhen systemd reports that a unit file changed on disk, or a drop-in in /etc/systemd/system/<unit>.d/ is not loaded, the step runs systemctl daemon-reload first. daemon-reload does not restart a running unit. A step with restarted: true does. A file step that writes a drop-in needs no daemon-reload in then when a service step of the unit comes after it.",
+      "body": "With running: false, a missing unit file is ok, with the note <unit> does not exist. A service step with confirm_access: true runs the access check after the step, and rolls back when it fails. Run winch doc step.confirm_access. In a handler, restarted and reloaded check as ok when a service step of the run started the unit after the handler's last notify, no earlier step of the handler changed anything, and the step has no confirm_access.\n\nA start or restart of a unit of type notify, notify-reload, dbus, or oneshot waits until the unit reports that it is ready, as systemctl start does. A unit of type simple, exec, forking, or idle does not report readiness. After its start or restart, apply watches it for 2 seconds. A reload of such a unit without ExecReload is a restart, and gets the watch. The step fails when the unit is not running then, or when systemd restarted it in that time. A unit that crashes after the 2 seconds passes. A reload ends when ExecReload ends: one that only sends a signal is confirmed as sent, and the unit can still end after it. A health gate checks that a service works. Run winch doc pipeline.health.\n\nWhen systemd reports that a unit file changed on disk, or a drop-in in /etc/systemd/system/<unit>.d/ is not loaded, the step runs systemctl daemon-reload first. daemon-reload does not restart a running unit. A step with restarted: true does. A file step that writes a drop-in needs no daemon-reload in then when a service step of the unit comes after it.",
       "keys": [
         {
           "name": "name",
@@ -3443,8 +3549,8 @@
           "type": "string",
           "default": "",
           "required": false,
-          "line": "file in the recipe's files/",
-          "text": "File in the recipe's files/ directory. A step has source or content.",
+          "line": "path of the unit file",
+          "text": "Path of the unit file, relative to the directory of the file that holds the step, or absolute. A step has source or content.",
           "keys": []
         },
         {
@@ -3661,7 +3767,7 @@
       ],
       "description": [
         "Validate loads the project and checks it. It connects to no host.",
-        "It checks the schemas, the names, the module arguments, the variable reads and values, the expressions, and the templates.",
+        "It checks the schemas, the names, the module arguments, the variable reads and values, the expressions, and the templates. The plan finds what depends on the host, such as two steps of one host that manage the same path with different arguments.",
         "It loads the inventory of --inventory, or of inventory in winch.yaml. Without both, it checks every inventory.",
         "It does not decrypt secrets and needs no age key. It checks that each !secret is an age file. It warns about a secret whose number of recipients differs from the recipients list, and names winch secret rekey.",
         "A --set value parses as YAML. Quote a value that YAML would change: --set 'vars.php_version=\"8.0\"'."
@@ -4003,10 +4109,14 @@
       "description": [
         "Exec runs a shell command on the hosts of the pattern, in parallel, and shows its output. It makes no plan and asks no question.",
         "A host pattern is a group or a host, with \",\" for union, \"&\" for intersection, and \"!\" for exclusion.",
-        "winch joins the words after -- with spaces and runs them through sh -c as root, in /, with stdin from /dev/null and with NO_COLOR=1.",
+        "winch joins the words after -- with spaces and runs them through sh -c as root, in /, with NO_COLOR=1.",
         "When the project has secrets, exec needs the age key. It decrypts the secrets, so that its output hides them.",
-        "Each host shows one block: the host name, then the output. Hosts with the same output and exit code share one block. A command that exits non-zero adds \"exit status N\" to its block. winch exits with code 1 when the command fails on a host. A control character in the output shows as \"?\".",
-        "With --json, each host gives one exec event with output and exit_code.",
+        "When the pattern gives one host, exec works as ssh does. The stdout of the command goes to stdout, and its stderr to stderr, while the command runs. winch adds no host name and no indent, and the output has no limit of size. Each byte passes as it is; a control character shows as \"?\" only on a terminal. A command that exits non-zero adds \"exit status N\" on stderr.",
+        "When the pattern gives several hosts, each host shows one block: the host name, then the output. Hosts with the same output and exit code share one block. A command that exits non-zero adds \"exit status N\" to its block. A block keeps the last 1 MiB of the output, and a control character shows as \"?\".",
+        "When stdin is a pipe or a regular file, the command on each host reads it. winch does not wait for the end of stdin: it ends when the commands end. For any other stdin, such as a terminal, /dev/null, or a socket, the command reads /dev/null.",
+        "Your shell handles <, >, and |, so the files are on the machine that runs winch.",
+        "winch exits with code 1 when the command fails on a host.",
+        "With --json, each host gives one exec event with output and exit_code, also when the pattern gives one host.",
         "The command stops after 600 seconds, or after --timeout. Each host then sends SIGTERM to the command, and SIGKILL 10 seconds later.",
         "Ctrl-C stops the commands. Each host sends SIGINT to the command, and SIGKILL when it still runs after 10 seconds.",
         "With a terminal, ssh can ask questions, and winch connects to the hosts one at a time. Without one, or with --batch, ssh asks nothing, and winch connects to them in parallel."
@@ -4023,6 +4133,18 @@
         {
           "comment": "check nginx on the web hosts without web3, as JSON",
           "command": "winch exec 'web & !web3' --json -- systemctl is-active nginx"
+        },
+        {
+          "comment": "save a file of one host",
+          "command": "winch exec web1 -- cat /etc/ssl/ca.crt > ca.crt"
+        },
+        {
+          "comment": "run a local SQL file on one host",
+          "command": "winch exec db1 -- psql < fix.sql"
+        },
+        {
+          "comment": "save a compressed dump of one host",
+          "command": "winch exec db1 -- pg_dump app | gzip > app.sql.gz"
         }
       ],
       "flags": [
